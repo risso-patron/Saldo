@@ -46,10 +46,26 @@ CREATE POLICY "Users can view own subscription" ON subscriptions
   FOR SELECT
   USING (auth.uid() = user_id);
 
--- Policy: Los usuarios pueden insertar su propia suscripción
-CREATE POLICY "Users can insert own subscription" ON subscriptions
+-- Policy: Los usuarios solo pueden insertar su propia suscripción Free "limpia"
+-- (SEC-SUB-01). Cualquier plan de pago, estado distinto de 'active' o dato de
+-- Stripe/período lo asigna solo el backend con service_role (omite RLS).
+-- Debe coincidir con supabase/migrations/20261213191800_sec_sub_01_subscriptions_insert_free_only.sql
+CREATE POLICY "Users can insert own free subscription" ON subscriptions
   FOR INSERT
-  WITH CHECK (auth.uid() = user_id);
+  TO authenticated
+  WITH CHECK (
+    auth.uid() = user_id
+    AND plan_type = 'free'
+    AND status = 'active'
+    AND stripe_customer_id IS NULL
+    AND stripe_subscription_id IS NULL
+    AND stripe_price_id IS NULL
+    AND current_period_start IS NULL
+    AND current_period_end IS NULL
+    AND coalesce(cancel_at_period_end, false) = false
+    AND cancelled_at IS NULL
+    AND trial_end IS NULL
+  );
 
 -- IMPORTANTE DE SEGURIDAD:
 -- NO permitir UPDATE directo desde cliente autenticado.
